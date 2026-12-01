@@ -9,6 +9,7 @@
 #include "doc_reactions.h"
 #include "web_servo_api.h"
 #include "doc_motion.h"
+#include "doc_apps/doc_app_manager.h"  // DOC — plataforma de mini apps
 #include "mcp_server.h"
 // DOC INÍCIO — driver do VL53L0X (ver nota no README: não incluído neste repositório)
 #include "vl53l0x_driver.h"
@@ -162,6 +163,11 @@ private:
                 EnterWifiConfigMode();
                 return;
             }
+            // DOC — com um app aberto, o BOOT é a saída de emergência.
+            if (doc_apps::DocAppManager::Get().Ativo()) {
+                app.Schedule([]() { doc_apps::DocAppManager::Get().Fechar(); });
+                return;
+            }
             app.ToggleChatState();
         });
     }
@@ -169,6 +175,10 @@ private:
     // DOC INÍCIO — toque TTP223 no GPIO 48: alterna o estado da conversa.
     void InitializeTouchSensor() {
         touch_button_.OnClick([]() {
+            // DOC — com um app aberto (ou recém-fechado) o toque não abre a conversa.
+            if (doc_apps::DocAppManager::Get().BloquearConversaPorToque()) {
+                return;
+            }
             Application::GetInstance().ToggleChatState();
         });
         ESP_LOGI(TAG, "TTP223 touch sensor on GPIO %d", TOUCH_BUTTON_GPIO);
@@ -443,6 +453,14 @@ public:
         InitializeMotionMcpTools();  // DOC — voz
         InitializeDisplay();
 
+        // DOC — plataforma de mini apps (main/apps/*): voz, toque e tela.
+        doc_apps::DocAppManager::Get().Attach(display_, TOUCH_BUTTON_GPIO, [this]() {
+            if (camera_ != nullptr) {
+                CloseCamera();
+            }
+        });
+        doc_apps::DocAppManager::Get().RegisterMcpTools();
+
         // A Application registra seu callback durante Initialize().
         // O encadeamento do callback é implementado em SetNetworkEventCallback().
 
@@ -456,6 +474,7 @@ public:
 
     ~DocAiS3Cam() override {
         doc_motion::SetDistanceProvider(nullptr);  // DOC — o lambda captura this
+        doc_apps::DocAppManager::Get().Fechar();
         CloseCamera();
         if (servo_api_started_) {
             DocWebServoApiStop();
@@ -486,6 +505,8 @@ public:
     }
 
     Camera* OpenCamera() override {
+        // DOC — a câmera e os mini apps usam a mesma área da tela: um por vez.
+        doc_apps::DocAppManager::Get().Fechar();
         if (camera_ == nullptr) {
             // DOC — a câmera usa o GPIO18: solta o pino da barra de LED antes.
             if (kLedSharesCameraPin) {
