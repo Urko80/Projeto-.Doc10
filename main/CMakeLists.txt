@@ -942,6 +942,18 @@ file(GLOB BOARD_SOURCES
 )
 list(APPEND SOURCES ${BOARD_SOURCES})
 
+# DOC INÍCIO — plataforma de mini apps: o núcleo (doc_apps/) e cada pasta de app (apps/<nome>/).
+# Para adicionar um app basta criar a pasta; para tirar, apague a pasta. Pastas que
+# começam com "_" (como apps/_modelo) NÃO são compiladas.
+if(CONFIG_BOARD_TYPE_DOC_AI_S3CAM)
+    file(GLOB DOC_APPS_SOURCES CONFIGURE_DEPENDS
+        ${CMAKE_CURRENT_SOURCE_DIR}/doc_apps/*.cc
+        ${CMAKE_CURRENT_SOURCE_DIR}/apps/*/*.cc)
+    list(FILTER DOC_APPS_SOURCES EXCLUDE REGEX "/apps/_")
+    list(APPEND SOURCES ${DOC_APPS_SOURCES})
+endif()
+# DOC FIM — plataforma de mini apps
+
 # Select one audio engine for each chip family
 if(CONFIG_IDF_TARGET_ESP32S3 OR CONFIG_IDF_TARGET_ESP32P4 OR CONFIG_IDF_TARGET_ESP32S31)
     list(APPEND SOURCES "audio/engines/afe_audio_engine.cc")
