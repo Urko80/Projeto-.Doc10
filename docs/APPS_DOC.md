@@ -15,6 +15,7 @@ main/doc_apps/   núcleo da plataforma (mexa raramente)
 main/apps/       um app = uma pasta
    _modelo/      modelo para copiar (não é compilado)
    cronometro/   cronometro.cc (ponte) + sketch/Cronometro_DOC.ino (o sketch)
+   cubeworld/    cubeworld.cc (ponte) + sketch/CubeWorld_V5_etapa7.ino (o sketch)
 ```
 Adicionar app: copie `_modelo`. Remover: apague a pasta. O CMake encontra sozinho.
 
@@ -29,7 +30,8 @@ A tela é `ctx.tela` (DocCanvas, estilo Adafruit_GFX, cores RGB565 normais).
    o sketch mudou o nome de uma função/variável: ajuste só a ponte.
 
 ### Regras para o sketch funcionar no DOC
-- Tudo que só existe no Arduino fica entre `#ifndef DOC_PLATAFORMA ... #endif`:
+- Os `#include <WiFi.h>`, `<SPI.h>`, `<Adafruit_ST7735.h>`... podem ficar: a plataforma tem versões de compatibilidade.
+  O que mexe em hardware ou rede e precisa ser desligado no DOC fica entre `#ifndef DOC_PLATAFORMA ... #endif`:
   `#include <Adafruit_...>`, `<SPI.h>`, `SPIClass`, `Adafruit_ST7735 tft(...)`, `tft.initR`, `setSPISpeed`, Wi-Fi/OTA/servidor web.
 - O objeto `tft` continua sendo usado normalmente (no DOC ele é a tela do app).
 - A área é **128x128**. Posições/tamanhos que dependem da tela entram em um `#ifdef DOC_PLATAFORMA ... #else ... #endif`
@@ -38,8 +40,12 @@ A tela é `ctx.tela` (DocCanvas, estilo Adafruit_GFX, cores RGB565 normais).
   O Arduino IDE faz isso sozinho; o compilador do DOC não.
 - Disponível: `millis micros delay constrain map min max random Serial.print/printf digitalRead(48) ST77XX_*`
   e as funções de desenho (`fillRect drawLine drawCircle fillTriangle print printf setTextSize ...`).
-- Ainda **não** existem: `String`, `WiFi`, `WebServer`, `Preferences`, `Wire`, áudio I2S,
-  `drawRoundRect`, `drawBitmap`, `getTextBounds`, fontes GFX. Se um sketch precisar, avise.
+- Existem de verdade: `String`, `Preferences` (memória permanente), `GFXcanvas16`, `Adafruit_ST7735` virtual
+  (tela 128x160: linhas 32..159 = área do app, 0..31 = caixa de info).
+- Existem só para compilar (**inertes**, fase B os ativa): `WiFi`, `WebServer`, `ESPmDNS`, `Update`, `ESP_I2S` (sem som),
+  `Wire` e `VL53L0X` (sensor não responde).
+- Ainda **não** existem: `drawRoundRect`, `drawBitmap`, `getTextBounds`, fontes GFX. Se um sketch precisar, avise.
+- Caixa de info: o app chama `MostrarInfo(ms)` (ou, em apps de tela 128x160, desenha nas linhas 0..31).
 - O sensor de toque (TTP223) deve estar em modo **momentâneo**.
 - Para o app lembrar dados: use `Settings` com o nome `ctx.ajustes_ns`.
 

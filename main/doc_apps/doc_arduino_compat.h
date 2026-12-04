@@ -4,7 +4,9 @@
  *
  * Faz o código do sketch compilar quase sem mudanças:
  *   millis, micros, delay, pinMode, digitalRead, Serial, constrain, map, random,
- *   cores ST77XX_*, e o objeto "tft" (que aponta para a tela do app).
+ *   cores ST77XX_*. O objeto "tft" depende do app: a ponte (<app>.cc) define
+ *   "#define tft (*TelaAtual())" (apps que desenham na área 128x128) ou usa o
+ *   Adafruit_ST7735 virtual do sketch (veja doc_arduino_shims.h).
  *
  * Limites (o compilador avisa se um sketch usar algo que falta):
  *   - digitalRead só enxerga o sensor de toque (GPIO48); outros pinos devolvem LOW.
@@ -33,6 +35,7 @@
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include <freertos/queue.h>
 #endif
 
 #ifndef PROGMEM
@@ -53,6 +56,20 @@ using ::doc_apps::DocCanvas;
 
 // Tela do app que está aberto (definida em doc_arduino_compat.cc).
 DocCanvas*& TelaAtual();
+
+#ifdef DOC_HOST_TEST  // só para compilar no PC; no robô valem as definições reais do FreeRTOS
+using TickType_t = uint32_t;
+using QueueHandle_t = void*;
+using TaskHandle_t = void*;
+constexpr int pdTRUE = 1, pdFALSE = 0, pdPASS = 1;
+constexpr uint32_t portMAX_DELAY = 0xFFFFFFFF;
+#define pdMS_TO_TICKS(ms) ((uint32_t)(ms))
+inline QueueHandle_t xQueueCreate(int, int) { return (QueueHandle_t)1; }
+inline int xQueueSend(QueueHandle_t, const void*, uint32_t) { return pdTRUE; }
+inline int xQueueReceive(QueueHandle_t, void*, uint32_t) { return pdFALSE; }
+template <class F>
+inline int xTaskCreatePinnedToCore(F, const char*, int, void*, int, TaskHandle_t*, int) { return pdPASS; }
+#endif
 
 constexpr uint8_t LOW = 0, HIGH = 1;
 constexpr uint8_t INPUT = 0, OUTPUT = 1, INPUT_PULLUP = 2;
@@ -112,6 +129,11 @@ inline long random(long ate) {
 }
 inline long random(long de, long ate) { return de + random(ate - de); }
 inline void randomSeed(unsigned long) {}
+#ifdef DOC_HOST_TEST
+inline uint32_t esp_random() { return (uint32_t)std::rand(); }
+#else
+using ::esp_random;
+#endif
 
 struct SerialShim {
     void begin(unsigned long) {}
@@ -142,6 +164,3 @@ struct SerialShim {
 inline SerialShim Serial;
 
 }  // namespace doc_apps::arduino
-
-// "tft" nos sketches = a tela do app aberto.
-#define tft (*::doc_apps::arduino::TelaAtual())

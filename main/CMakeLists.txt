@@ -951,6 +951,12 @@ if(CONFIG_BOARD_TYPE_DOC_AI_S3CAM)
         ${CMAKE_CURRENT_SOURCE_DIR}/apps/*/*.cc)
     list(FILTER DOC_APPS_SOURCES EXCLUDE REGEX "/apps/_")
     list(APPEND SOURCES ${DOC_APPS_SOURCES})
+    # Os sketches fazem "#include <WiFi.h>" etc.: essas "peças do Arduino" ficam em
+    # doc_apps/arduino_compat e só valem para os arquivos de apps (não para o resto do firmware).
+    file(GLOB DOC_APP_BRIDGES ${CMAKE_CURRENT_SOURCE_DIR}/apps/*/*.cc)
+    list(FILTER DOC_APP_BRIDGES EXCLUDE REGEX "/apps/_")
+    set_source_files_properties(${DOC_APP_BRIDGES} PROPERTIES
+        INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/doc_apps/arduino_compat")
 endif()
 # DOC FIM — plataforma de mini apps
 

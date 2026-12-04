@@ -21,6 +21,7 @@
 #include "doc_apps/doc_sketch_app.h"
 
 #define DOC_PLATAFORMA 1
+#define tft (*::doc_apps::arduino::TelaAtual())   // no Cronômetro, "tft" = a área 128x128
 
 namespace app_cronometro {
 

@@ -99,6 +99,17 @@ bool DocAppManager::CriarObjetosLvgl() {
     lv_obj_remove_flag(lv_canvas_, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_remove_flag(lv_canvas_, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_flag(lv_canvas_, LV_OBJ_FLAG_HIDDEN);  // só aparece depois dos olhos subirem
+
+    // caixa de info (128x32) por cima da faixa dos olhos; escondida até o app pedir
+    lv_topo_buf_ = lv_draw_buf_create(kAreaLargura, kTopoAltura, LV_COLOR_FORMAT_RGB565, 0);
+    if (lv_topo_buf_ == nullptr) return false;
+    std::memset(lv_topo_buf_->data, 0, (size_t)lv_topo_buf_->header.stride * kTopoAltura);
+    lv_topo_ = lv_canvas_create(lv_screen_active());
+    lv_canvas_set_draw_buf(lv_topo_, lv_topo_buf_);
+    lv_obj_set_pos(lv_topo_, 0, 0);
+    lv_obj_remove_flag(lv_topo_, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_remove_flag(lv_topo_, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(lv_topo_, LV_OBJ_FLAG_HIDDEN);
     return true;
 }
 
@@ -112,7 +123,35 @@ void DocAppManager::DestruirObjetosLvgl() {
         lv_draw_buf_destroy(lv_buf_);
         lv_buf_ = nullptr;
     }
+    if (lv_topo_ != nullptr) {
+        lv_obj_delete(lv_topo_);
+        lv_topo_ = nullptr;
+    }
+    if (lv_topo_buf_ != nullptr) {
+        lv_draw_buf_destroy(lv_topo_buf_);
+        lv_topo_buf_ = nullptr;
+    }
 }
+
+namespace {
+// Copia linhas RGB565 para um buffer do LVGL, trocando vermelho/azul se a tela exigir.
+void CopiarParaLvgl(const DocCanvas& origem, lv_draw_buf_t* destino, int largura, int altura) {
+    const uint16_t* o = origem.data();
+    for (int y = 0; y < altura; y++) {
+        uint16_t* d = reinterpret_cast<uint16_t*>(static_cast<uint8_t*>(destino->data) +
+                                                   (size_t)y * destino->header.stride);
+        const uint16_t* linha = o + (size_t)y * largura;
+#if DOC_APP_PANEL_RB_SWAPPED
+        for (int x = 0; x < largura; x++) {
+            const uint16_t c = linha[x];
+            d[x] = (uint16_t)(((c & 0xF800) >> 11) | (c & 0x07E0) | ((c & 0x001F) << 11));
+        }
+#else
+        std::memcpy(d, linha, largura * sizeof(uint16_t));
+#endif
+    }
+}
+}  // namespace
 
 // Copia a tela do app para o LVGL, trocando vermelho/azul se a tela exigir.
 void DocAppManager::Apresentar(bool forcar) {
@@ -123,21 +162,41 @@ void DocAppManager::Apresentar(bool forcar) {
         tela_->markDirty();  // tenta de novo no próximo quadro
         return;
     }
-    const uint16_t* origem = tela_->data();
-    for (int y = 0; y < kAreaAltura; y++) {
-        uint16_t* destino = reinterpret_cast<uint16_t*>(static_cast<uint8_t*>(lv_buf_->data) +
-                                                         (size_t)y * lv_buf_->header.stride);
-        const uint16_t* linha = origem + (size_t)y * kAreaLargura;
-#if DOC_APP_PANEL_RB_SWAPPED
-        for (int x = 0; x < kAreaLargura; x++) {
-            const uint16_t c = linha[x];
-            destino[x] = (uint16_t)(((c & 0xF800) >> 11) | (c & 0x07E0) | ((c & 0x001F) << 11));
-        }
-#else
-        std::memcpy(destino, linha, kAreaLargura * sizeof(uint16_t));
-#endif
-    }
+    CopiarParaLvgl(*tela_, lv_buf_, kAreaLargura, kAreaAltura);
     lv_obj_invalidate(lv_canvas_);
+}
+
+// Caixa de info: aparece no lugar dos olhos enquanto info_ate_ms_ não vence.
+void DocAppManager::AtualizarInfo() {
+    const uint32_t ate = info_ate_ms_.load();
+    const bool deve = ate != 0 && (int32_t)(ate - AgoraMs()) > 0;
+    if (deve != info_visivel_) {
+        DisplayLockGuard lock(display_);
+        if (!lock || lv_topo_ == nullptr) return;
+        if (deve) {
+            CopiarParaLvgl(*topo_, lv_topo_buf_, kAreaLargura, kTopoAltura);
+            lv_obj_invalidate(lv_topo_);
+            lv_obj_remove_flag(lv_topo_, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_add_flag(lv_topo_, LV_OBJ_FLAG_HIDDEN);
+            info_ate_ms_.store(0);
+        }
+        info_visivel_ = deve;
+        return;
+    }
+    if (deve) ApresentarTopo(false);
+}
+
+void DocAppManager::ApresentarTopo(bool forcar) {
+    if (!topo_ || lv_topo_buf_ == nullptr || lv_topo_ == nullptr) return;
+    if (!topo_->takeDirty() && !forcar) return;
+    DisplayLockGuard lock(display_);
+    if (!lock) {
+        topo_->markDirty();
+        return;
+    }
+    CopiarParaLvgl(*topo_, lv_topo_buf_, kAreaLargura, kTopoAltura);
+    lv_obj_invalidate(lv_topo_);
 }
 
 void DocAppManager::PedirFechamento() {
@@ -203,6 +262,7 @@ void DocAppManager::CorpoDaTarefa() {
             if (lock && lv_canvas_ != nullptr) lv_obj_remove_flag(lv_canvas_, LV_OBJ_FLAG_HIDDEN);
         }
 
+        const uint32_t periodo = std::max<uint32_t>(5, app_->periodo_ms());
         TickType_t acorda = xTaskGetTickCount();
         while (!parar_.load()) {
             {
@@ -211,7 +271,8 @@ void DocAppManager::CorpoDaTarefa() {
                 app_->atualizar(AgoraMs());
             }
             Apresentar(false);
-            vTaskDelayUntil(&acorda, pdMS_TO_TICKS(kQuadroMs));
+            AtualizarInfo();
+            vTaskDelayUntil(&acorda, pdMS_TO_TICKS(periodo));
         }
         std::lock_guard<std::mutex> g(app_mtx_);
         app_->encerrar();
@@ -245,13 +306,25 @@ std::expected<std::string, std::string> DocAppManager::Abrir(const std::string& 
         tela_.reset();
         return std::unexpected("could not create the app");
     }
-    ctx_ = std::make_unique<AppContext>(AppContext{*tela_, std::string("app_") + e->info.id});
+    topo_ = std::make_unique<DocCanvas>(kAreaLargura, kTopoAltura);
+    if (!topo_->ok()) {
+        topo_.reset();
+        app_.reset();
+        tela_.reset();
+        return std::unexpected("not enough memory for the app info box");
+    }
+    info_ate_ms_.store(0);
+    info_visivel_ = false;
+    ctx_ = std::make_unique<AppContext>(AppContext{
+        *tela_, *topo_, std::string("app_") + e->info.id,
+        [this](uint32_t ms) { info_ate_ms_.store(AgoraMs() + ms); }});
     ativo_id_ = e->info.id;
 
     if (!CriarObjetosLvgl()) {
         DestruirObjetosLvgl();
         ctx_.reset();
         app_.reset();
+        topo_.reset();
         tela_.reset();
         return std::unexpected("could not create the app area on the screen");
     }
@@ -260,12 +333,13 @@ std::expected<std::string, std::string> DocAppManager::Abrir(const std::string& 
 
     parar_.store(false);
     tarefa_viva_.store(true);
-    if (xTaskCreate(TarefaApp, "doc_app", 8192, this, 2, &tarefa_) != pdPASS) {
+    if (xTaskCreate(TarefaApp, "doc_app", 12288, this, 2, &tarefa_) != pdPASS) {
         tarefa_viva_.store(false);
         static_cast<LcdDisplay*>(display_)->SetAppMode(false);
         DestruirObjetosLvgl();
         ctx_.reset();
         app_.reset();
+        topo_.reset();
         tela_.reset();
         return std::unexpected("could not start the app task");
     }
@@ -284,11 +358,13 @@ void DocAppManager::FecharLocked() {
         ESP_LOGE(TAG, "O app '%s' não encerrou a tempo; memória não será liberada", ativo_id_.c_str());
         app_.release();
         tela_.release();
+        topo_.release();
         ctx_.release();
     } else {
         DestruirObjetosLvgl();
         ctx_.reset();
         app_.reset();
+        topo_.reset();
         tela_.reset();
     }
     static_cast<LcdDisplay*>(display_)->SetAppMode(false);  // olhos descem, moldura vira boca
