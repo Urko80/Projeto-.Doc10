@@ -21,12 +21,15 @@
 #include "doc_apps/doc_sketch_app.h"
 
 #define DOC_PLATAFORMA 1
+#define tft (*::doc_apps::arduino::TelaAtual())   // no Cronômetro, "tft" = a área 128x128
 
 namespace app_cronometro {
 
 using namespace doc_apps::arduino;
 
+#include "doc_apps/doc_sketch_inicio.h"
 #include "sketch/Cronometro_DOC.ino"
+#include "doc_apps/doc_sketch_fim.h"
 
 // ---- ponte entre o sketch e a plataforma -----------------------------------
 

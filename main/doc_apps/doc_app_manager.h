@@ -57,6 +57,8 @@ private:
     bool CriarObjetosLvgl();
     void DestruirObjetosLvgl();
     void Apresentar(bool forcar);
+    void ApresentarTopo(bool forcar);
+    void AtualizarInfo();
     void ProcessarToque();
     void FecharLocked();
     void PedirFechamento();
@@ -76,10 +78,15 @@ private:
     std::string ativo_id_;
     std::unique_ptr<DocApp> app_;
     std::unique_ptr<DocCanvas> tela_;
+    std::unique_ptr<DocCanvas> topo_;  // 128x32: caixa de info
     std::unique_ptr<AppContext> ctx_;
 
     lv_obj_t* lv_canvas_ = nullptr;
     lv_draw_buf_t* lv_buf_ = nullptr;
+    lv_obj_t* lv_topo_ = nullptr;
+    lv_draw_buf_t* lv_topo_buf_ = nullptr;
+    std::atomic<uint32_t> info_ate_ms_{0};  // 0 = escondida
+    bool info_visivel_ = false;
 
     // estado do toque (só usado pela tarefa do app)
     bool leitura_anterior_ = false, nivel_ = false, longo_enviado_ = false, fechando_ = false;

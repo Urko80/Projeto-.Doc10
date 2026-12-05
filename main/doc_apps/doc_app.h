@@ -22,6 +22,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -41,6 +42,7 @@ namespace doc_apps {
 constexpr int kAreaLargura = 128;
 constexpr int kAreaAltura = 128;
 constexpr int kAreaY = 32;
+constexpr int kTopoAltura = 32;  // faixa dos olhos / caixa de info
 
 constexpr uint32_t kQuadroMs = 33;         // ~30 quadros por segundo
 constexpr uint32_t kToqueLongoMs = 1500;   // toque longo entregue ao app
@@ -59,7 +61,10 @@ struct AppInfo {
 // O que a plataforma empresta ao app enquanto ele está aberto.
 struct AppContext {
     DocCanvas& tela;         // 128x128, cores RGB565 normais
+    DocCanvas& topo;         // 128x32: caixa de info (só aparece quando o app pede)
     std::string ajustes_ns;  // nome para usar com Settings (memória permanente): "app_<id>"
+    // Mostra a caixa de info (no lugar dos olhos) por "ms" milissegundos; depois os olhos voltam.
+    std::function<void(uint32_t)> mostrar_info;
 };
 
 // Nível bruto do sensor de toque (true = dedo no sensor). Implementada pela plataforma.
@@ -72,6 +77,8 @@ public:
     virtual bool iniciar(AppContext& ctx) = 0;
     virtual void atualizar(uint32_t agora_ms) = 0;
     virtual void tocar(Gesto) {}
+    // Intervalo entre chamadas de atualizar(). Apps que cuidam do próprio ritmo podem diminuir.
+    virtual uint32_t periodo_ms() const { return kQuadroMs; }
     virtual bool comando(const std::string&, const std::string&, std::string& resposta) {
         resposta = "this app has no commands";
         return false;
