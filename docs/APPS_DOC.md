@@ -49,6 +49,10 @@ A tela é `ctx.tela` (DocCanvas, estilo Adafruit_GFX, cores RGB565 normais).
 - O sensor de toque (TTP223) deve estar em modo **momentâneo**.
 - Para o app lembrar dados: use `Settings` com o nome `ctx.ajustes_ns`.
 
+## Avisos do compilador
+O projeto trata avisos como erros. A ponte do app envolve o sketch com `doc_sketch_inicio.h` / `doc_sketch_fim.h`,
+que silenciam avisos inofensivos do código Arduino (ex.: `if` sem chaves). Faça o mesmo em apps novos.
+
 ## Gravação
 Os apps ficam **dentro** do firmware. Atualizar um app = trocar os arquivos da pasta dele e gravar o firmware.
 O que você não precisa mais é mexer no resto do código do DOC.

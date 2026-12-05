@@ -27,7 +27,9 @@ namespace app_cronometro {
 
 using namespace doc_apps::arduino;
 
+#include "doc_apps/doc_sketch_inicio.h"
 #include "sketch/Cronometro_DOC.ino"
+#include "doc_apps/doc_sketch_fim.h"
 
 // ---- ponte entre o sketch e a plataforma -----------------------------------
 

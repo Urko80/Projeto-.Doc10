@@ -39,7 +39,9 @@ namespace app_cubeworld {
 
 using namespace doc_apps::arduino;
 
+#include "doc_apps/doc_sketch_inicio.h"
 #include "sketch/CubeWorld_V5_etapa7.ino"
+#include "doc_apps/doc_sketch_fim.h"
 
 // ---- ponte entre o sketch e a plataforma -----------------------------------
 
