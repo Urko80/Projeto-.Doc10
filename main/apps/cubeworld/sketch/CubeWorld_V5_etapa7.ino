@@ -224,11 +224,7 @@ const bool USAR_SENSOR_DISTANCIA = true;   //Mexa aqui: false = nunca usar o VL5
 #define PINO_AMP_DIN    47   //Mexa aqui para alterar o pino DIN do amplificador
 
 // ---- Wi-Fi e Ambiente Web (FASE 2) ----
-#ifdef DOC_PLATAFORMA     // no DOC, quem cuida do Wi-Fi e do painel web e a plataforma (fase B traz o painel do jogo)
-const bool USAR_WIFI = false;
-#else
 const bool USAR_WIFI = true;                      //Mexa aqui: false = desliga o Wi-Fi e o painel web
-#endif
 #define WIFI_CASA_SSID   "Figueiredo"             //Mexa aqui: nome da rede Wi-Fi da sua casa (tambem da para trocar pelo painel)
 #define WIFI_CASA_SENHA  "xqazwsxx"                //Mexa aqui: senha da rede Wi-Fi da sua casa
 #define AP_SSID          "CubeWorld-Slim"         //Mexa aqui: nome da rede PROPRIA do cubo (usada quando a rede de casa falha)

@@ -145,6 +145,9 @@ public:
     bool PushPacketToDecodeQueue(std::unique_ptr<AudioStreamPacket> packet, bool wait = false);
     std::unique_ptr<AudioStreamPacket> PopPacketFromSendQueue();
     void PlaySound(const std::string_view& sound);
+    // DOC — toca PCM 16-bit mono já na taxa de saída do codec (usado pelos mini apps).
+    // Espera até 1 s se a fila de reprodução estiver cheia; false se não coube ou o serviço parou.
+    bool PlayPcm(std::vector<int16_t>&& pcm);
     bool ReadAudioData(std::vector<int16_t>& data, int sample_rate, int samples);
     void ResetDecoder();
     void SetModelsList(srmodel_list_t* models_list);

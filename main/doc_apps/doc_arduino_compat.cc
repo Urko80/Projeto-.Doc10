@@ -6,6 +6,8 @@
 #include "doc_arduino_shims.h"
 
 #include <map>
+#include <mutex>
+#include <utility>
 
 #ifndef DOC_HOST_TEST
 #include <nvs.h>
@@ -27,6 +29,42 @@ std::function<void(uint32_t)>& InfoHook() {
     static std::function<void(uint32_t)> hook;
     return hook;
 }
+
+// ---------------------------------------------------------------- tarefa e fila "únicas"
+#ifdef DOC_HOST_TEST
+int TarefaUnica(void (*)(void*), const char*, uint32_t, void*, int, TaskHandle_t*, int) { return pdPASS; }
+QueueHandle_t FilaUnica(int, int) { return (QueueHandle_t)1; }
+#else
+int TarefaUnica(void (*fn)(void*), const char* nome, uint32_t pilha, void* arg, int prio, TaskHandle_t* h, int nucleo) {
+    static std::map<const void*, TaskHandle_t> feitas;
+    static std::mutex m;
+    std::lock_guard<std::mutex> g(m);
+    auto it = feitas.find(reinterpret_cast<const void*>(fn));
+    if (it != feitas.end()) {
+        if (h) *h = it->second;
+        return pdPASS;
+    }
+    TaskHandle_t t = nullptr;
+    const int r = xTaskCreatePinnedToCore(fn, nome, pilha, arg, prio, &t, nucleo);
+    if (r == pdPASS) feitas[reinterpret_cast<const void*>(fn)] = t;
+    if (h) *h = t;
+    return r;
+}
+
+QueueHandle_t FilaUnica(int tamanho, int item) {
+    static std::map<std::pair<int, int>, QueueHandle_t> filas;
+    static std::mutex m;
+    std::lock_guard<std::mutex> g(m);
+    auto it = filas.find({tamanho, item});
+    if (it != filas.end()) {
+        xQueueReset(it->second);
+        return it->second;
+    }
+    QueueHandle_t q = xQueueCreate(tamanho, item);
+    if (q) filas[{tamanho, item}] = q;
+    return q;
+}
+#endif
 
 // ---------------------------------------------------------------- tela virtual 128x160
 void Adafruit_ST7735::fillScreen(uint16_t cor) {

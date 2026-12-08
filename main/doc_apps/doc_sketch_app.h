@@ -46,6 +46,7 @@ public:
         return comando_(c, v, r);
     }
     void encerrar() override {
+        arduino::PararServidores();  // fecha o painel web do app (se o sketch abriu um)
         arduino::TelaAtual() = nullptr;
         arduino::TopoAtual() = nullptr;
         arduino::InfoHook() = nullptr;

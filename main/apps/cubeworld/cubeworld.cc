@@ -2,23 +2,23 @@
  * DOC — App CubeWorld (a partir do sketch CubeWorld_V5_etapa7.ino).
  * Arquivo: main/apps/cubeworld/cubeworld.cc
  *
- * FASE A: visual + toque + voz. Já funcionam: o cubo, o Slim, as animações, as
- * necessidades, a persiana, os itens (por voz), a caixa de info no topo.
- * AINDA INERTES (fase B): sons, painel web do jogo, sensor de distância VL53L0X,
- * acelerômetro, Wi-Fi do sketch (a plataforma cuida da rede).
- *
- * TELA: o sketch acredita ter uma tela 128x160. A plataforma recebe as linhas
- * 32..159 como a área do app e as linhas 0..31 como a caixa de info, que aparece
- * no lugar dos olhos por alguns segundos quando a ação do Slim muda.
+ * O sketch roda SEM nenhuma alteração. A plataforma entrega:
+ *   - tela: o sketch acredita ter 128x160; as linhas 32..159 são a área do app e as linhas 0..31
+ *     são a caixa de info, que aparece no lugar dos olhos por alguns segundos quando a ação muda;
+ *   - toque: curto = toque do sketch, longo = dormir/acordar (esta ponte);
+ *   - som: o sintetizador do sketch toca no alto-falante do DOC (some enquanto a IA fala);
+ *   - rede: o painel web do jogo abre em http://IP-DO-DOC:8080 enquanto o app está aberto
+ *     (o IP com a porta aparece na caixa de info quando o painel sobe);
+ *   - voz: status, sleep, wake, touch, item, anim, auto, info.
+ * Descontinuados no CubeWorld: gestos por sensor de distância e acelerômetro (ficam inertes).
  *
  * COMO ATUALIZAR O CUBEWORLD
- *   Troque sketch/CubeWorld_V5_etapa7.ino pela versão nova (pode mudar o nome do
- *   arquivo: ajuste o #include abaixo) e grave o firmware.
- *   A única mudança dentro do sketch é a linha "USAR_WIFI" (entre #ifdef DOC_PLATAFORMA).
+ *   Troque sketch/CubeWorld_V5_etapa7.ino pela versão nova (pode mudar o nome do arquivo:
+ *   ajuste o #include abaixo) e grave o firmware. Não precisa editar o sketch.
  *   Esta ponte usa estes nomes do sketch: setup, loop, aoToque, estado, E_VIVENDO,
  *   E_DORMINDO, E_VAZIO, sonoDesde, gMotivoSono, iniciarAnim, A_DORMIR, registrarAtividade,
  *   executarAnim, iniciarInteracaoPadrao, ITEM_NOME, IT_TOTAL, gNec, NEC_NOME, NEC_TOTAL,
- *   modoAutomatico, descreverEstado, infoExtraAte, atualizarHoraInfo, horaValida, gHoraInfo.
+ *   modoAutomatico, descreverEstado, infoExtraAte, atualizarHoraInfo, gHoraInfo.
  */
 #include <cmath>
 #include <cstdint>

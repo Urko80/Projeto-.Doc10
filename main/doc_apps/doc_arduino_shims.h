@@ -2,11 +2,11 @@
  * DOC — Peças do Arduino que os sketches pedem (String, WiFi, WebServer, I2S...).
  * Arquivo: main/doc_apps/doc_arduino_shims.h
  *
- * FASE A (esta): String e Preferences são de verdade (Preferences grava na memória
- * permanente do DOC). Todo o resto é INERTE: existe só para o sketch compilar
- * sem mudanças, e não faz nada (WiFi/WebServer/ESPmDNS/Update/I2S/Wire/VL53L0X).
- * Quando uma dessas peças ganhar vida (áudio, painel web, sensor), ela será
- * implementada aqui, sem tocar no sketch.
+ * DE VERDADE: String, Preferences (memória permanente do DOC), WiFi (só leitura: IP e
+ * sinal da rede do DOC), WebServer (abre o painel do app na porta 8080 do DOC) e
+ * ESP_I2S (o som sai pelo alto-falante do DOC, junto com a voz da IA).
+ * INERTES (só para o sketch compilar): ESPmDNS, Update, Wire, VL53L0X, SPI.
+ * (Gestos por sensor de distância/acelerômetro foram descontinuados.)
  *
  * Os arquivos de a pasta arduino_compat (WiFi.h, WebServer.h...) só
  * apontam para este, assim os "#include <WiFi.h>" do sketch continuam valendo.
@@ -18,8 +18,14 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <condition_variable>
+#include <deque>
 #include <functional>
+#include <map>
+#include <mutex>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "doc_arduino_compat.h"
 
@@ -136,21 +142,28 @@ constexpr int DEC = 10, HEX = 16;
 // ============================================================ rede (INERTE)
 struct IPAddress {
     uint32_t v = 0;
+    uint16_t porta = 0;  // DOC: o painel do app fica numa porta própria; toString() a mostra ("192.168.0.9:8080")
     IPAddress() {}
     IPAddress(uint8_t a, uint8_t b, uint8_t c, uint8_t d) : v((uint32_t)a | ((uint32_t)b << 8) | ((uint32_t)c << 16) | ((uint32_t)d << 24)) {}
     String toString() const {
-        char b[20];
+        char b[24];
         std::snprintf(b, sizeof(b), "%u.%u.%u.%u", (unsigned)(v & 255), (unsigned)((v >> 8) & 255), (unsigned)((v >> 16) & 255), (unsigned)((v >> 24) & 255));
-        return String(b);
+        String r(b);
+        if (porta) { r += ':'; r += (unsigned)porta; }
+        return r;
     }
 };
 
 enum wl_status_t { WL_IDLE_STATUS = 0, WL_NO_SSID_AVAIL = 1, WL_CONNECTED = 3, WL_CONNECT_FAILED = 4, WL_DISCONNECTED = 6 };
 enum WiFiMode_t { WIFI_OFF = 0, WIFI_STA = 1, WIFI_AP = 2, WIFI_AP_STA = 3 };
 
+constexpr uint16_t kPortaPainel = 8080;  // porta do painel do app (a 80 é do painel de controle do DOC)
+
 struct WiFiClass {
-    wl_status_t status() { return WL_DISCONNECTED; }
-    IPAddress localIP() { return IPAddress(); }
+    // Leitura REAL da rede do DOC (quem conecta é o DOC; begin/softAP/disconnect não fazem nada)
+    wl_status_t status();
+    IPAddress localIP();
+    int RSSI();
     IPAddress softAPIP() { return IPAddress(); }
     bool mode(WiFiMode_t) { return true; }
     void begin(const char*, const char* = nullptr) {}
@@ -160,7 +173,6 @@ struct WiFiClass {
     void setAutoReconnect(bool) {}
     void persistent(bool) {}
     bool disconnect(bool = false, bool = false) { return true; }
-    int RSSI() { return 0; }
 };
 inline WiFiClass WiFi;
 
@@ -187,7 +199,9 @@ inline EspClass ESP;
 
 inline void configTime(long, int, const char*, const char* = nullptr, const char* = nullptr) {}
 
-// ---- servidor web (inerte: não abre porta nenhuma) ----
+// ---- servidor web do app (REAL) ----
+// Abre o painel do sketch na porta 8080 enquanto o app está aberto. Os handlers do sketch
+// rodam dentro de handleClient(), ou seja, na tarefa do app (como no Arduino, sem concorrência).
 enum HTTPMethod { HTTP_ANY = 0, HTTP_GET = 1, HTTP_POST = 2, HTTP_PUT = 3, HTTP_DELETE = 4 };
 enum HTTPUploadStatus { UPLOAD_FILE_START, UPLOAD_FILE_WRITE, UPLOAD_FILE_END, UPLOAD_FILE_ABORTED };
 struct HTTPUpload {
@@ -200,37 +214,80 @@ struct HTTPUpload {
 class WebServer {
 public:
     using THandlerFunction = std::function<void()>;
-    explicit WebServer(int = 80) {}
-    void on(const String&, THandlerFunction) {}
-    void on(const String&, HTTPMethod, THandlerFunction) {}
-    void on(const String&, HTTPMethod, THandlerFunction, THandlerFunction) {}
-    void onNotFound(THandlerFunction) {}
-    void begin() {}
-    void stop() {}
-    void handleClient() {}
-    String arg(const String&) { return String(); }
-    bool hasArg(const String&) { return false; }
-    bool authenticate(const char*, const char*) { return false; }
-    void requestAuthentication() {}
-    void sendHeader(const String&, const String&, bool = false) {}
-    void send(int, const char*, const String&) {}
-    void send(int, const char*, const char*) {}
-    void send_P(int, const char*, const char*) {}
+
+    // Um pedido HTTP (preenchido pelo transporte; a resposta volta nos mesmos campos).
+    struct Pedido {
+        enum Estado { kFila, kExecutando, kPronto };
+        HTTPMethod metodo = HTTP_GET;
+        std::string uri;
+        std::map<std::string, std::string> args;
+        std::string autorizacao;
+        int codigo = 200;
+        std::string tipo = "text/plain";
+        std::string corpo;
+        std::vector<std::pair<std::string, std::string>> cabecalhos;
+        Estado estado = kFila;
+    };
+
+    explicit WebServer(int = 80);  // a porta do sketch é ignorada: vale kPortaPainel
+    ~WebServer();
+    void on(const String& uri, THandlerFunction fn) { Registrar(uri, HTTP_ANY, fn); }
+    void on(const String& uri, HTTPMethod m, THandlerFunction fn) { Registrar(uri, m, fn); }
+    void on(const String& uri, HTTPMethod m, THandlerFunction fn, THandlerFunction) { Registrar(uri, m, fn); }
+    void onNotFound(THandlerFunction fn) { naoachou_ = fn; }
+    void begin();
+    void stop();
+    void handleClient();
+
+    String arg(const String& nome);
+    bool hasArg(const String& nome);
+    bool authenticate(const char* usuario, const char* senha);
+    void requestAuthentication();
+    void sendHeader(const String& k, const String& v, bool = false);
+    void send(int codigo, const char* tipo, const String& corpo);
+    void send(int codigo, const char* tipo, const char* corpo) { send(codigo, tipo, String(corpo)); }
+    void send_P(int codigo, const char* tipo, const char* corpo) { send(codigo, tipo, String(corpo)); }
     HTTPUpload& upload() { return upload_; }
 
+    // --- uso do transporte (esp_http_server) e dos testes ---
+    void Servir(Pedido& p);   // roda na thread do servidor: enfileira e espera o handleClient()
+    static void PararTodos();  // chamado quando o app fecha
+
 private:
+    struct Rota { std::string uri; int metodo; THandlerFunction fn; };
+    void Registrar(const String& uri, HTTPMethod m, THandlerFunction fn);
+    void Executar(Pedido& p);
+
+    std::vector<Rota> rotas_;
+    THandlerFunction naoachou_;
     HTTPUpload upload_;
+    Pedido* atual_ = nullptr;
+    std::mutex mtx_;
+    std::condition_variable cv_;
+    std::deque<Pedido*> fila_;
+    bool rodando_ = false;
+    bool parando_ = false;
+    void* httpd_ = nullptr;
 };
 
-// ============================================================ áudio I2S (INERTE)
+// ============================================================ áudio I2S (REAL)
+// O sketch "escreve no I2S" como no Arduino; aqui o som é reamostrado para a saída do DOC e
+// entra na mesma fila de reprodução da voz da IA. Enquanto a IA fala, os sons do app são descartados.
 enum i2s_mode_t_ { I2S_MODE_STD = 0 };
 enum i2s_bits_t_ { I2S_DATA_BIT_WIDTH_16BIT = 16 };
 enum i2s_slot_t_ { I2S_SLOT_MODE_MONO = 1, I2S_SLOT_MODE_STEREO = 2 };
-struct I2SClass {
-    void setPins(int, int, int, int = -1, int = -1) {}
-    bool begin(int, uint32_t, int, int) { return false; }  // false: o sketch fica sem som
-    size_t write(const uint8_t*, size_t) { return 0; }
+class I2SClass {
+public:
+    void setPins(int, int, int, int = -1, int = -1) {}  // os pinos são do DOC, não do sketch
+    bool begin(int modo, uint32_t taxa, int bits, int slot);
+    size_t write(const uint8_t* dados, size_t bytes);  // PCM 16-bit mono
     void end() {}
+
+private:
+    uint32_t taxa_ = 22050;
+    double pos_ = 0;       // posição de leitura (em amostras de entrada) dentro do bloco atual
+    int16_t ultimo_ = 0;   // última amostra do bloco anterior
+    bool ativo_ = false;
 };
 
 // ============================================================ I2C e sensores (INERTES)
@@ -309,6 +366,9 @@ private:
     uint16_t jx_ = 0, jy_ = 0, jw_ = 128, jh_ = 160;
     uint32_t pos_ = 0;
 };
+
+// Fecha os servidores web do app (chamada quando o app encerra).
+void PararServidores();
 
 // Aviso da plataforma: "mostre a caixa de info por tantos ms" (preenchido pelo gerente).
 std::function<void(uint32_t)>& InfoHook();
