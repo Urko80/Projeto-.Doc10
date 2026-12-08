@@ -25,3 +25,9 @@
 #pragma GCC diagnostic ignored "-Wreorder"
 #pragma GCC diagnostic ignored "-Wcomment"
 #pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+
+// Tarefa e fila do sketch (ex.: som) são criadas uma única vez, mesmo que o app abra várias vezes.
+#undef xTaskCreatePinnedToCore
+#undef xQueueCreate
+#define xTaskCreatePinnedToCore(...) ::doc_apps::arduino::TarefaUnica(__VA_ARGS__)
+#define xQueueCreate(n, sz) ::doc_apps::arduino::FilaUnica((n), (sz))

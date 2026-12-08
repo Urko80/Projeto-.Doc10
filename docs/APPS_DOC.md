@@ -42,11 +42,14 @@ A tela é `ctx.tela` (DocCanvas, estilo Adafruit_GFX, cores RGB565 normais).
   e as funções de desenho (`fillRect drawLine drawCircle fillTriangle print printf setTextSize ...`).
 - Existem de verdade: `String`, `Preferences` (memória permanente), `GFXcanvas16`, `Adafruit_ST7735` virtual
   (tela 128x160: linhas 32..159 = área do app, 0..31 = caixa de info).
-- Existem só para compilar (**inertes**, fase B os ativa): `WiFi`, `WebServer`, `ESPmDNS`, `Update`, `ESP_I2S` (sem som),
-  `Wire` e `VL53L0X` (sensor não responde).
+- De verdade: `WiFi` (só lê IP e sinal do DOC), `WebServer` (porta 8080), `ESP_I2S` (som no alto-falante do DOC).
+- Existem só para compilar (**inertes**): `ESPmDNS`, `Update` (OTA é do DOC), `Wire` e `VL53L0X`.
 - Ainda **não** existem: `drawRoundRect`, `drawBitmap`, `getTextBounds`, fontes GFX. Se um sketch precisar, avise.
 - Caixa de info: o app chama `MostrarInfo(ms)` (ou, em apps de tela 128x160, desenha nas linhas 0..31).
 - O sensor de toque (TTP223) deve estar em modo **momentâneo**.
+- Painel web do sketch: abre na **porta 8080** do DOC (não na 80) enquanto o app está aberto; `WiFi.localIP().toString()`
+  já devolve `IP:8080`. O Wi-Fi é do DOC: `WiFi.begin/softAP` não fazem nada.
+- Som: o sketch escreve no `ESP_I2S` normalmente; sai no alto-falante do DOC e some enquanto a IA fala.
 - Para o app lembrar dados: use `Settings` com o nome `ctx.ajustes_ns`.
 
 ## Avisos do compilador

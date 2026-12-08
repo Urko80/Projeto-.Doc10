@@ -57,6 +57,7 @@ using ::doc_apps::DocCanvas;
 // Tela do app que está aberto (definida em doc_arduino_compat.cc).
 DocCanvas*& TelaAtual();
 
+
 #ifdef DOC_HOST_TEST  // só para compilar no PC; no robô valem as definições reais do FreeRTOS
 using TickType_t = uint32_t;
 using QueueHandle_t = void*;
@@ -67,9 +68,16 @@ constexpr uint32_t portMAX_DELAY = 0xFFFFFFFF;
 inline QueueHandle_t xQueueCreate(int, int) { return (QueueHandle_t)1; }
 inline int xQueueSend(QueueHandle_t, const void*, uint32_t) { return pdTRUE; }
 inline int xQueueReceive(QueueHandle_t, void*, uint32_t) { return pdFALSE; }
+inline int xQueueReset(QueueHandle_t) { return pdTRUE; }
 template <class F>
 inline int xTaskCreatePinnedToCore(F, const char*, int, void*, int, TaskHandle_t*, int) { return pdPASS; }
 #endif
+
+// Os sketches criam a tarefa/fila de som a cada vez que o app abre. Estas versões criam UMA vez só
+// (as chamadas seguintes devolvem a mesma). doc_sketch_inicio.h troca xTaskCreatePinnedToCore e
+// xQueueCreate por elas, só dentro do sketch.
+int TarefaUnica(void (*fn)(void*), const char* nome, uint32_t pilha, void* arg, int prio, TaskHandle_t* h, int nucleo);
+QueueHandle_t FilaUnica(int tamanho, int item);
 
 constexpr uint8_t LOW = 0, HIGH = 1;
 constexpr uint8_t INPUT = 0, OUTPUT = 1, INPUT_PULLUP = 2;
